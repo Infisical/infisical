@@ -98,23 +98,7 @@ func (s *Identities) UpdateOwned(ctx context.Context, actor *auth.Identity, iden
 	if err != nil {
 		return nil, err
 	}
-	if err := assertMayModifyInstanceAdmin(ctx, s.deps.Admins, actor, identity.ID()); err != nil {
-		return nil, err
-	}
-	now := s.deps.Now()
-	if in.Name != nil {
-		if err := identity.AssertCanBeRenamedTo(*in.Name); err != nil {
-			return nil, err
-		}
-		if err := identity.Rename(*in.Name, now); err != nil {
-			return nil, err
-		}
-	}
-	if in.HasDeleteProtection != nil {
-		identity.SetDeleteProtection(*in.HasDeleteProtection, now)
-	}
-	changed := in.Name != nil || in.HasDeleteProtection != nil
-	return s.saveEdits(ctx, identity, changed, in.Metadata, nil)
+	return s.applyEdits(ctx, actor, identity, in)
 }
 
 func (s *Identities) DeleteOwned(ctx context.Context, actor *auth.Identity, identityID string) (*models.Identity, error) {
@@ -146,6 +130,8 @@ type OwnedIdentity struct {
 	Identity    *models.Identity
 	AuthMethods []auth.IdentityAuthMethod
 	Metadata    []IdentityMetadata
+	// LockedAuthMethods is filled by the project route only.
+	LockedAuthMethods []string
 }
 
 func (s *Identities) GetOwned(ctx context.Context, actor *auth.Identity, identityID string) (*OwnedIdentity, error) {
@@ -156,15 +142,7 @@ func (s *Identities) GetOwned(ctx context.Context, actor *auth.Identity, identit
 	if err != nil {
 		return nil, err
 	}
-	methods, err := s.deps.Identities.ListAuthMethods(ctx, identity.ID())
-	if err != nil {
-		return nil, err
-	}
-	metadata, err := s.deps.Metadata.ListMetadata(ctx, []string{identity.ID()})
-	if err != nil {
-		return nil, err
-	}
-	return &OwnedIdentity{Identity: identity, AuthMethods: methods, Metadata: metadata[identity.ID()]}, nil
+	return s.withAuthMethodsAndMetadata(ctx, identity)
 }
 
 type ListOwnedInput struct {
@@ -183,17 +161,6 @@ func (s *Identities) ListOwned(ctx context.Context, actor *auth.Identity, in Lis
 	if err != nil {
 		return nil, 0, err
 	}
-	ids := make([]string, len(identities))
-	for i, identity := range identities {
-		ids[i] = identity.ID()
-	}
-	metadata, err := s.deps.Metadata.ListMetadata(ctx, ids)
-	if err != nil {
-		return nil, 0, err
-	}
-	out := make([]IdentityDetails, len(identities))
-	for i, identity := range identities {
-		out[i] = IdentityDetails{Identity: identity, Metadata: metadata[identity.ID()]}
-	}
-	return out, total, nil
+	details, err := s.withMetadata(ctx, identities)
+	return details, total, err
 }

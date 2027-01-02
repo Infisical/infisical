@@ -131,9 +131,10 @@ func (f *fakeIdentityWrites) ListMetadata(_ context.Context, identityIDs []strin
 type identitiesHarness struct {
 	writes *fakeIdentityWrites
 	*harness
-	access *fakeOrgIdentityAccess
-	svc    *service.Identities
-	actor  *auth.Identity
+	access  *fakeOrgIdentityAccess
+	project *fakeProjectIdentityAccess
+	svc     *service.Identities
+	actor   *auth.Identity
 }
 
 func newIdentitiesHarness(t *testing.T) *identitiesHarness {
@@ -144,7 +145,9 @@ func newIdentitiesHarness(t *testing.T) *identitiesHarness {
 		customRoles: map[string]string{"auditor": uuid.NewString()}, members: map[string]string{}, metadata: map[string][]service.MetadataEntry{},
 	}
 	stores := service.Stores{Identities: h.identities, AccessTokens: h.tokens, Revocations: h.revocations}
+	th.project = &fakeProjectIdentityAccess{}
 	th.svc = service.NewIdentities(service.IdentitiesDeps{
+		ProjectAccess: th.project, Lockouts: th.project,
 		Identities: h.identities, Memberships: h.memberships, Access: th.access, Admins: th.access, RootOrgs: th.access,
 		Roles: th.writes, Seats: th.writes, MembershipWriter: th.writes, Metadata: th.writes, Alerts: th.writes,
 		AccessTokens: h.accessToken, Now: func() time.Time { return h.now },

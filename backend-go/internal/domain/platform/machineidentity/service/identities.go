@@ -9,7 +9,6 @@ import (
 	"github.com/infisical/api/internal/domain/platform/machineidentity/store"
 	"github.com/infisical/api/internal/platform/auth"
 	"github.com/infisical/api/internal/platform/errutil"
-	"github.com/infisical/api/internal/platform/pg/pgtx"
 )
 
 // OrgIdentityAccess answers what the actor may do to identities of its own org.
@@ -30,10 +29,17 @@ type RootOrgs interface {
 	FindIdentityRootOrg(ctx context.Context, identityID string) (*RootOrg, error)
 }
 
+const (
+	disableSelfMessage           = "A machine identity can't disable itself. Ask an admin or another identity to disable it."
+	disableMorePrivilegedMessage = "Failed to disable or enable a more privileged identity"
+)
+
 type IdentitiesDeps struct {
 	Identities       store.IdentityStore
 	Memberships      Memberships
 	Access           OrgIdentityAccess
+	ProjectAccess    ProjectIdentityAccess
+	Lockouts         LockedAuthMethods
 	Admins           InstanceAdmins
 	RootOrgs         RootOrgs
 	Roles            IdentityRoleGrants
@@ -85,7 +91,7 @@ func (s *Identities) SetDisabled(ctx context.Context, actor *auth.Identity, iden
 	}
 	// A disabled identity could not enable itself again.
 	if disabled && actor.Actor == auth.ActorTypeIdentity && strings.EqualFold(actor.ActorID.String(), identityID) {
-		return nil, errutil.BadRequest("A machine identity can't disable itself. Ask an admin or another identity to disable it.")
+		return nil, errutil.BadRequest(disableSelfMessage)
 	}
 	identity, err := s.deps.Identities.FindByIDOnPrimary(ctx, identityID)
 	if err != nil {
@@ -100,42 +106,10 @@ func (s *Identities) SetDisabled(ctx context.Context, actor *auth.Identity, iden
 	if !identity.IsOwnedBy(actor.OrgID.String()) {
 		return nil, errutil.BadRequest("Machine identity '%s' belongs to another organization. Only the organization that owns it can disable or enable it.", identity.Name())
 	}
-	if err := s.deps.Access.AssertOutranks(ctx, actor, identityID, IdentityActionEdit, "Failed to disable or enable a more privileged identity"); err != nil {
+	if err := s.deps.Access.AssertOutranks(ctx, actor, identityID, IdentityActionEdit, disableMorePrivilegedMessage); err != nil {
 		return nil, err
 	}
-	if identity.IsDisabled() == disabled {
-		return identity, nil
-	}
-	if disabled {
-		identity.Disable(s.deps.Now())
-	} else {
-		identity.Enable(s.deps.Now())
-	}
-	var saved *models.Identity
-	err = s.deps.Tx.Run(ctx, func(ctx context.Context, st Stores, _ *pgtx.Tx) error {
-		if err := st.Identities.Update(ctx, identity); err != nil {
-			return err
-		}
-		if disabled {
-			err = s.deps.AccessTokens.InsertIdentityDisabledRevocation(ctx, st.Revocations, identity.ID())
-		} else {
-			err = s.deps.AccessTokens.RemoveIdentityDisabledRevocations(ctx, st.Revocations, identity.ID())
-		}
-		if err != nil {
-			return err
-		}
-		// The table's trigger moves updatedAt, so return what was stored.
-		saved, err = st.Identities.FindByIDOnPrimary(ctx, identity.ID())
-		if err == nil && saved == nil {
-			err = errutil.NotFound("The identity was deleted by another request while this one was in progress.")
-		}
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	s.deps.AccessTokens.BumpRevocationVersion(ctx, identity.ID())
-	return saved, nil
+	return s.saveDisabled(ctx, identity, disabled)
 }
 
 // RootOrg returns the root organization of the calling identity, nil when it holds no org role of its own.

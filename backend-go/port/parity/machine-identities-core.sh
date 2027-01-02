@@ -56,6 +56,8 @@ st_body() { echo "{\"name\":\"$1\",\"workspaceId\":\"$PROJECT_ID\",\"scopes\":[{
 seeded_st=$(call "$TS" POST /api/v2/service-token "$(st_body seeded 3600 '["read"]')")
 SERVICE_TOKEN=$(echo "$seeded_st" | field serviceToken)
 SERVICE_TOKEN_ID=$(echo "$seeded_st" | field serviceTokenData.id)
+PROJECT_OWNED_ID=$(call "$TS" POST "/api/v1/projects/$PROJECT_ID/identities" '{"name":"parity-project-owned","metadata":[{"key":"team","value":"infra"}]}' | field identity.id)
+PROJECT_PROTECTED_ID=$(call "$TS" POST "/api/v1/projects/$PROJECT_ID/identities" '{"name":"parity-project-protected","hasDeleteProtection":true}' | field identity.id)
 TOKEN=$IDENTITY_TOKEN
 
 pg psql -U "$PG_USER" -qc "DROP DATABASE $GO_DB WITH (FORCE)" -c "CREATE DATABASE $GO_DB" >/dev/null
@@ -299,3 +301,40 @@ step DELETE "$org/$MISSING"
 step DELETE "$org/$ORG_OWNED_ID"
 step DELETE "$org/$ORG_OWNED_ID"
 step GET "$org/$ORG_OWNED_ID"
+
+# Project identities. Create and delete answer 501 in Go until Access Control's project membership writes are ported.
+proj=/api/v1/projects/$PROJECT_ID/identities
+TOKEN=$USER_TOKEN
+step GET "$proj"
+step GET "$proj?search=protected&limit=5&offset=0"
+step GET "$proj?limit=1&offset=1000"
+step GET "$proj?limit=0"
+step GET "/api/v1/projects/$MISSING/identities"
+step GET "$proj/$PROJECT_OWNED_ID"
+step GET "$proj/$ORG_OWNED_ID"
+step GET "$proj/$MISSING"
+step GET "/api/v1/projects/$MISSING/identities/$PROJECT_OWNED_ID"
+step POST "$proj" '{}'
+step POST "$proj" '{"name":" "}'
+step POST "$proj" '{"name":"parity-project-created"}'
+step PATCH "$proj/$MISSING" '{"name":"x"}'
+step PATCH "$proj/$PROJECT_OWNED_ID" '{"name":""}'
+step PATCH "$proj/$PROJECT_OWNED_ID" '{}'
+step PATCH "$proj/$PROJECT_OWNED_ID" '{"name":" parity-project-renamed ","hasDeleteProtection":true,"metadata":[{"key":"env","value":"prod"}]}'
+step GET "$proj/$PROJECT_OWNED_ID"
+step PATCH "$proj/$PROJECT_OWNED_ID" '{"hasDeleteProtection":false,"metadata":[]}'
+step PATCH "$proj/$PROJECT_OWNED_ID/status" '{}'
+step PATCH "$proj/not-a-uuid/status" '{"isDisabled":true}'
+step PATCH "$proj/$MISSING/status" '{"isDisabled":true}'
+step PATCH "$proj/$PROJECT_OWNED_ID/status" '{"isDisabled":true}'
+step GET "$proj/$PROJECT_OWNED_ID"
+step PATCH "$proj/$PROJECT_OWNED_ID/status" '{"isDisabled":false}'
+step DELETE "$proj/$MISSING"
+step DELETE "$proj/$PROJECT_PROTECTED_ID"
+step DELETE "$proj/$PROJECT_OWNED_ID"
+TOKEN=$SELF_TOKEN
+step GET "$proj"
+step PATCH "$proj/$PROJECT_OWNED_ID" '{"name":"x"}'
+TOKEN=
+step GET "$proj"
+step POST "$proj" '{"name":"x"}'

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"github.com/infisical/api/internal/platform/permission"
 	"slices"
 
 	"github.com/google/uuid"
@@ -244,4 +245,42 @@ func (m identityMetadata) ListMetadata(ctx context.Context, identityIDs []string
 		return nil, errutil.DatabaseErr("List identity metadata").WithErr(err)
 	}
 	return byIdentity, nil
+}
+
+// projectIdentityAccess answers the project-level identity checks of the project identity routes.
+// TODO(port): access-control — use its project permission with folder grants and held-role permissions.
+type projectIdentityAccess struct {
+	permission *permission.Service
+	org        orgIdentityAccess
+}
+
+func (a projectIdentityAccess) Permission(ctx context.Context, actor *auth.Identity, projectID string) (*casl.Ability, error) {
+	result, err := a.permission.GetProjectPermission(ctx, &permission.GetProjectPermissionArgs{
+		Actor: actor.Actor, ActorID: actor.ActorID, ProjectID: projectID,
+		ActorAuthMethod: actor.AuthMethod, ActorOrgID: actor.OrgID,
+		ActionProjectType: permission.ActionProjectTypeAny,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result.Permission.Rules, nil
+}
+
+// AssertOutranks covers the new privilege system, which only asks for the action itself. The legacy
+// comparison against what the identity's project roles grant is not ported.
+func (a projectIdentityAccess) AssertOutranks(ctx context.Context, actor *auth.Identity, projectID, identityID string, action miservice.IdentityAction, message string) error {
+	rules, err := a.Permission(ctx, actor, projectID)
+	if err != nil {
+		return err
+	}
+	newPrivilegeSystem, err := a.org.usesNewPrivilegeSystem(ctx, actor.OrgID)
+	if err != nil {
+		return err
+	}
+	if !newPrivilegeSystem {
+		return errutil.NotImplemented("Comparing privileges with the identity is not available yet for this organization")
+	}
+	return casl.NewActorPermission(rules, true).AssertOutranks(casl.BoundsCheck{
+		Actions: []string{string(action)}, Subject: identitySubject, Fields: map[string]any{"identityId": identityID}, Message: message,
+	}, nil)
 }

@@ -80,6 +80,11 @@ func (i *Identity) IsProjectManaged() bool    { return i.r.ProjectID != nil }
 
 // IsOwnedBy reports an identity owned by the org, as opposed to one reaching it
 // through a membership from its parent org.
+// IsManagedBy reports whether the project owns the identity.
+func (i *Identity) IsManagedBy(projectID string) bool {
+	return i.r.ProjectID != nil && *i.r.ProjectID == projectID
+}
+
 func (i *Identity) IsOwnedBy(orgID string) bool { return i.r.OrgID == orgID }
 
 // AssertNotProjectManaged refuses org-level changes to a project-managed identity.

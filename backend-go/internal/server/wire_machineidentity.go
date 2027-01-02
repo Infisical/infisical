@@ -33,6 +33,7 @@ func init() {
 	var tokenAuth *mihandler.TokenAuthHandler
 	var identities *mihandler.IdentityHandler
 	var orgIdentities *mihandler.OrgIdentityHandler
+	var projectIdentities *mihandler.ProjectIdentityHandler
 	RegisterDomain(Domain{
 		Name: "platform/machineidentity",
 		Build: func(ctx context.Context, w *Wiring) error {
@@ -89,6 +90,8 @@ func init() {
 				Identities:       mistore.NewIdentityPostgres(pool),
 				Memberships:      memberships,
 				Access:           orgAccess,
+				ProjectAccess:    projectIdentityAccess{permission: w.Services.Platform.Permission, org: orgAccess},
+				Lockouts:         mistore.NewLockoutCache(w.Infra.KeyStore, w.Logger),
 				Roles:            identityRoleGrants{w: w, access: orgAccess},
 				Seats:            identitySeats{w},
 				MembershipWriter: membershipWriter,
@@ -101,6 +104,7 @@ func init() {
 			})
 			identities = mihandler.NewIdentityHandler(identityService, w.Services.Platform.AuditLog, identityTelemetry{w})
 			orgIdentities = mihandler.NewOrgIdentityHandler(identityService, w.Services.Platform.AuditLog)
+			projectIdentities = mihandler.NewProjectIdentityHandler(identityService, w.Services.Platform.AuditLog)
 			tokenAuth = newTokenAuthHandler(w, admin, tokens, login)
 			Provide(w, "platform/machineidentity", &MachineIdentity{AccessTokens: tokens, Login: login})
 
@@ -113,6 +117,7 @@ func init() {
 		Mount: func(w *Wiring) {
 			w.Router.Route("/api/v1/identities", func(r *route.Router) { identities.Register(r) })
 			w.Router.Route("/api/v1/organization", func(r *route.Router) { orgIdentities.Register(r) })
+			w.Router.Route("/api/v1/projects", func(r *route.Router) { projectIdentities.Register(r) })
 			w.Router.Route("/api/v1/auth", func(r *route.Router) {
 				accessTokens.Register(r)
 				universalAuth.Register(r)
