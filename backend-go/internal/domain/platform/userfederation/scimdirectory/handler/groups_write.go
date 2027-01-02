@@ -82,7 +82,9 @@ func writtenGroup(written *service.GroupWrite, display func(models.GroupMember) 
 	return toGroup(service.GroupView{Group: &written.Group, Members: written.Members}, display)
 }
 
-func displayOrEmpty(m models.GroupMember) string { return orEmpty(m.FirstName) + " " + orEmpty(m.LastName) }
+func displayOrEmpty(m models.GroupMember) string {
+	return orEmpty(m.FirstName) + " " + orEmpty(m.LastName)
+}
 
 func (h *Handler) registerGroupWrites(r *route.Router, scimToken route.AuthSpec) {
 	route.Register(r, route.Route[createGroupReq, scimResponse]{
